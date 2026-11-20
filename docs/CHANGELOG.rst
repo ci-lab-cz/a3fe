@@ -7,6 +7,7 @@ Unreleased
 
 - Added support for the PBS (PBS Professional / OpenPBS) scheduler through ``a3fe.PbsConfig``, which can be supplied wherever a ``SlurmConfig`` is accepted. The available scheduler is detected if no configuration is supplied.
 - Added the ``a3fe-abfe`` command line tool, which prepares, runs, tracks and resumes ABFE calculations for many ligands on a PBS (or SLURM) cluster. See the "Batch workflow" page.
+- Fixed the GROMACS production runs starting from the pre-equilibrated structure instead of the final structures of the ensemble equilibration runs, and incomplete GROMACS ensemble equilibration runs not being detected.
 
 0.5.0
 ====================
