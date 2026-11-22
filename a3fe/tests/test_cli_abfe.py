@@ -417,6 +417,38 @@ def test_status_and_collect(batch, capsys):
         assert f.read() == "id\tdG\tCI95\trun1\trun2\nB_2\t-4.5\t1.2\t-4.0\t-5.0\n"
 
 
+def test_read_result_single_run_nan_ci(batch):
+    """A one-run ensemble has an undefined 95 % C.I. across runs, so scipy
+    returns NaN and 'nan' is written to overall_stats.dat. That is a complete
+    result and must parse, otherwise every ligand of an ensemble_size=1 batch
+    is reported as failed and is missing from 'collect'."""
+    output_dir = os.path.join(batch, "lig_B_2", "output")
+    os.makedirs(output_dir)
+    with open(os.path.join(output_dir, "overall_stats.dat"), "w") as f:
+        f.write(
+            "###################### Free Energies ######################\n"
+            "Mean free energy: -12.809 + /- nan kcal/mol\n"
+            "Free energy from run 1: -12.809 +/- 0.332 kcal/mol\n"
+            "Errors are 95 % C.I.s based on the assumption of a Gaussian "
+            "distribution of free energies\n"
+        )
+    assert abfe.read_result(batch, "lig_B_2") == ("-12.809", "nan", ["-12.809"])
+
+    # The ligand reaches the results table rather than being dropped
+    abfe.main(["-d", batch, "collect"])
+    with open(os.path.join(batch, "abfe_results.tsv")) as f:
+        assert f.read() == "id\tdG\tCI95\trun1\nB_2\t-12.809\tnan\t-12.809\n"
+
+
+def test_read_result_rejects_nan_free_energy(batch):
+    """A NaN free energy is a genuine failure and must still be rejected."""
+    output_dir = os.path.join(batch, "lig_B_2", "output")
+    os.makedirs(output_dir)
+    with open(os.path.join(output_dir, "overall_stats.dat"), "w") as f:
+        f.write("Mean free energy: nan + /- nan kcal/mol\n")
+    assert abfe.read_result(batch, "lig_B_2") is None
+
+
 def test_state_file(batch):
     """Test that the state of a ligand is stored and updated."""
     assert abfe.read_state(batch, "lig_B_2") == {"state": abfe.NEW}

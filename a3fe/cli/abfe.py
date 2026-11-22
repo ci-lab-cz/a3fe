@@ -222,13 +222,35 @@ def effective_state(state, active_jobs):
 
 
 def read_result(batch_dir, lig):
-    """Return (dG, CI95, [dG of each run]) or None."""
+    """Return (dG, CI95, [dG of each run]) or None.
+
+    CI95 is returned as the string written to overall_stats.dat; it is only
+    ever formatted for display, never converted to a number.
+
+    It is 'nan' when the ensemble holds a single run: the 95 % C.I. across
+    runs is undefined for a sample of one, so scipy returns NaN and
+    _SimulationRunner writes 'Mean free energy: <dG> + /- nan kcal/mol'.
+    That is a complete result, not a failure - the free energy is there and
+    the per-run MBAR error is on the 'from run 1' line - so it has to parse.
+    Rejecting it would make every ligand of an ensemble_size=1 batch (an
+    outer ensemble of one-run directories) report as failed, and would hide
+    them from 'collect' and from the dG column of 'status'.
+
+    The NaN is passed through rather than replaced by the single run's MBAR
+    error, because the two are not interchangeable: the MBAR error is the
+    statistical error within one run and understates the true uncertainty
+    several-fold next to the spread across independent replicates.
+    """
     try:
         with open(os.path.join(batch_dir, lig, "output", "overall_stats.dat")) as f:
             text = f.read()
     except FileNotFoundError:
         return None
-    mean = re.search(r"Mean free energy:\s*(-?[\d.]+)\s*\+\s*/-\s*([\d.]+)", text)
+    # The free energy itself must be a number - a NaN there is a genuine
+    # failure and must keep raising - but the C.I. may legitimately be nan.
+    mean = re.search(
+        r"Mean free energy:\s*(-?[\d.]+)\s*\+\s*/-\s*([\d.]+|nan|inf)", text
+    )
     if not mean:
         return None
     runs = re.findall(r"from run \d+:\s*(-?[\d.]+)", text)
